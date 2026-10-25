@@ -1,5 +1,4 @@
 const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
-const { createPlayerButtons } = require('../events/distubeEvents');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -13,8 +12,7 @@ module.exports = {
     }
 
     const embed = buildNowPlayingEmbed(queue);
-    const row = createPlayerButtons(queue);
-    return interaction.reply({ embeds: [embed], components: [row] });
+    return interaction.reply({ embeds: [embed] });
   },
 
   async executePrefix(message, args, { distube }) {
@@ -24,8 +22,7 @@ module.exports = {
     }
 
     const embed = buildNowPlayingEmbed(queue);
-    const row = createPlayerButtons(queue);
-    return message.reply({ embeds: [embed], components: [row] });
+    return message.reply({ embeds: [embed] });
   },
 };
 

@@ -1,52 +1,4 @@
-const {
-  EmbedBuilder,
-  ActionRowBuilder,
-  ButtonBuilder,
-  ButtonStyle,
-} = require('discord.js');
-
-// دالة مساعدة لإنشاء أزرار التحكم بالموسيقى
-function createPlayerButtons(queue) {
-  const isPaused = queue ? queue.paused : false;
-
-  return new ActionRowBuilder().addComponents(
-    new ButtonBuilder()
-      .setCustomId('btn_music_pause_resume')
-      .setEmoji(isPaused ? '▶️' : '⏸️')
-      .setLabel(isPaused ? 'استئناف' : 'إيقاف مؤقت')
-      .setStyle(isPaused ? ButtonStyle.Success : ButtonStyle.Secondary),
-
-    new ButtonBuilder()
-      .setCustomId('btn_music_skip')
-      .setEmoji('⏭️')
-      .setLabel('تخطي')
-      .setStyle(ButtonStyle.Primary),
-
-    new ButtonBuilder()
-      .setCustomId('btn_music_stop')
-      .setEmoji('⏹️')
-      .setLabel('إيقاف')
-      .setStyle(ButtonStyle.Danger),
-
-    new ButtonBuilder()
-      .setCustomId('btn_music_loop')
-      .setEmoji('🔁')
-      .setLabel(
-        queue?.repeatMode === 2
-          ? 'قائمة 🔁'
-          : queue?.repeatMode === 1
-          ? 'أغنية 🔂'
-          : 'تكرار'
-      )
-      .setStyle(queue?.repeatMode > 0 ? ButtonStyle.Success : ButtonStyle.Secondary),
-
-    new ButtonBuilder()
-      .setCustomId('btn_music_shuffle')
-      .setEmoji('🔀')
-      .setLabel('خلط')
-      .setStyle(ButtonStyle.Secondary)
-  );
-}
+const { EmbedBuilder } = require('discord.js');
 
 module.exports = function registerDisTubeEvents(distube) {
   // عند بدء تشغيل أغنية
@@ -66,9 +18,7 @@ module.exports = function registerDisTubeEvents(distube) {
       .setFooter({ text: `المصدر: ${song.source || 'Online'} | MuskBot` })
       .setTimestamp();
 
-    const row = createPlayerButtons(queue);
-
-    queue.textChannel.send({ embeds: [embed], components: [row] }).catch(console.error);
+    queue.textChannel.send({ embeds: [embed] }).catch(console.error);
   });
 
   // عند إضافة أغنية إلى قائمة الانتظار
@@ -157,34 +107,4 @@ module.exports = function registerDisTubeEvents(distube) {
       queue.textChannel.send({ embeds: [embed] }).catch(console.error);
     }
   });
-
-  // التقاط ومراقبة أخطاء مشغل الصوت والروم الصوتي بدقة
-  distube.on('initQueue', queue => {
-    console.log(`[DisTube] تم بدء قائمة تشغيل في السيرفر: ${queue.id}`);
-
-    if (queue.voice?.audioPlayer) {
-      queue.voice.audioPlayer.on('error', error => {
-        console.error('❌ [AudioPlayer Error]:', error);
-        if (queue.textChannel) {
-          queue.textChannel.send(`⚠️ تنبيه: حدث خطأ في مشغل الصوت: \`${error.message || error}\``).catch(() => {});
-        }
-      });
-    }
-
-    if (queue.voice?.connection) {
-      queue.voice.connection.on('error', error => {
-        console.error('❌ [VoiceConnection Error]:', error);
-        if (queue.textChannel) {
-          queue.textChannel.send(`⚠️ تنبيه: حدث خطأ في اتصال الروم الصوتي: \`${error.message || error}\``).catch(() => {});
-        }
-      });
-    }
-  });
-
-  // تسجيل معلومات معالجة الصوت من FFmpeg
-  distube.on('ffmpegDebug', debug => {
-    console.log('[FFMPEG]:', debug);
-  });
 };
-
-module.exports.createPlayerButtons = createPlayerButtons;

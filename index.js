@@ -15,9 +15,8 @@ const { SoundCloudPlugin } = require('@distube/soundcloud');
 const { YtDlpPlugin } = require('@distube/yt-dlp');
 const ffmpegStatic = require('ffmpeg-static');
 const registerDisTubeEvents = require('./events/distubeEvents');
-const { createPlayerButtons } = require('./events/distubeEvents');
 
-const TOKEN = (process.env.DISCORD_TOKEN || '').replace(/['"]/g, '').trim();
+const TOKEN = process.env.DISCORD_TOKEN;
 const PREFIX = process.env.PREFIX || '!';
 
 // تشغيل خادم ويب مصغر لمنصات الاستضافة مثل Render (Web Service Health Check)
@@ -26,8 +25,8 @@ const server = http.createServer((req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
   res.end('MuskBot Discord Music is online! 🎵');
 });
-server.listen(PORT, '0.0.0.0', () => {
-  console.log(`🌐 خادم الويب يعمل على المنفذ: ${PORT}`);
+server.listen(PORT, () => {
+  console.log(`🌐 خادم الويب يعمل على المنفذ: ${PORT} (جاهز لـ Render)`);
 });
 
 if (!TOKEN || TOKEN.trim() === '' || TOKEN.includes('ضع_التوكن')) {
@@ -48,27 +47,11 @@ const client = new Client({
   ],
 });
 
-// تحديد مسار FFmpeg المناسب: أولوية لـ FFmpeg الأصلي في النظام (مثل Railway) ثم ffmpeg-static
-let ffmpegPath = ffmpegStatic;
-try {
-  const { execSync } = require('child_process');
-  execSync('ffmpeg -version', { stdio: 'ignore' });
-  ffmpegPath = 'ffmpeg';
-  console.log('✅ تم العثور على محرك FFmpeg الأصلي للنظام وسيتم استخدامه.');
-} catch {
-  if (ffmpegStatic) {
-    try {
-      fs.chmodSync(ffmpegStatic, 0o755);
-    } catch {}
-    console.log('ℹ️ سيتم استخدام مكتبة ffmpeg-static المدمجة.');
-  }
-}
-
 // إعداد مشغل الموسيقى DisTube
 const distube = new DisTube(client, {
   emitNewSongOnly: true,
   ffmpeg: {
-    path: ffmpegPath,
+    path: ffmpegStatic,
   },
   plugins: [
     new SpotifyPlugin(),
@@ -129,110 +112,25 @@ client.once(Events.ClientReady, async () => {
   }
 });
 
-// معالجة التفاعلات (أوامر السلاش + أزرار التحكم)
+// معالجة أوامر السلاش (Slash Commands Interaction)
 client.on(Events.InteractionCreate, async interaction => {
-  // معالجة أزرار التحكم بالموسيقى
-  if (interaction.isButton()) {
-    const customId = interaction.customId;
-    if (!customId.startsWith('btn_music_')) return;
+  if (!interaction.isChatInputCommand()) return;
 
-    const memberVoice = interaction.member?.voice?.channel;
-    const botVoice = interaction.guild?.members?.me?.voice?.channel;
+  const command = client.commands.get(interaction.commandName);
+  if (!command || !command.executeSlash) return;
 
-    if (!memberVoice) {
-      return interaction.reply({
-        content: '❌ يجب أن تكون متواجداً في روم صوتي لاستخدام أزرار التحكم!',
-        ephemeral: true,
-      });
-    }
-
-    if (botVoice && botVoice.id !== memberVoice.id) {
-      return interaction.reply({
-        content: `❌ يجب أن تكون في نفس الروم الصوتي مع البوت (<#${botVoice.id}>)!`,
-        ephemeral: true,
-      });
-    }
-
-    const queue = distube.getQueue(interaction.guildId);
-    if (!queue) {
-      return interaction.reply({
-        content: '❌ لا توجد أي موسيقى قيد التشغيل حالياً!',
-        ephemeral: true,
-      });
-    }
-
-    try {
-      if (customId === 'btn_music_pause_resume') {
-        if (queue.paused) {
-          queue.resume();
-          await interaction.reply({ content: '▶️ **تم استئناف تشغيل الموسيقى!**', ephemeral: true });
-        } else {
-          queue.pause();
-          await interaction.reply({ content: '⏸️ **تم إيقاف الموسيقى مؤقتاً!**', ephemeral: true });
-        }
-        // تحديث شكل الزر في الرسالة
-        try {
-          await interaction.message.edit({ components: [createPlayerButtons(queue)] });
-        } catch {}
-      } else if (customId === 'btn_music_skip') {
-        if (queue.songs.length <= 1 && !queue.autoplay) {
-          await queue.stop();
-          await interaction.reply({ content: '⏹️ **تم تخطي الأغنية وإيقاف التشغيل** (انتهت القائمة).', ephemeral: true });
-        } else {
-          const nextSong = await queue.skip();
-          await interaction.reply({ content: `⏭️ **تم التخطي!** الأغنية التالية: **${nextSong.name}**`, ephemeral: true });
-        }
-      } else if (customId === 'btn_music_stop') {
-        await queue.stop();
-        await interaction.reply({ content: '⏹️ **تم إيقاف الموسيقى ومسح القائمة ومغادرة الروم.**', ephemeral: true });
-      } else if (customId === 'btn_music_loop') {
-        const nextMode = (queue.repeatMode + 1) % 3;
-        queue.setRepeatMode(nextMode);
-        const modeText =
-          nextMode === 2
-            ? '🔁 تكرار القائمة بالكامل'
-            : nextMode === 1
-            ? '🔂 تكرار الأغنية الحالية'
-            : '❌ إيقاف التكرار';
-
-        await interaction.reply({ content: `تم ضبط وضع التكرار إلى: **${modeText}**`, ephemeral: true });
-        try {
-          await interaction.message.edit({ components: [createPlayerButtons(queue)] });
-        } catch {}
-      } else if (customId === 'btn_music_shuffle') {
-        if (queue.songs.length <= 2) {
-          return interaction.reply({ content: '⚠️ لا توجد أغانٍ كافية في قائمة الانتظار لخلطها!', ephemeral: true });
-        }
-        queue.shuffle();
-        await interaction.reply({ content: '🔀 **تم خلط قائمة الانتظار عشوائياً بنجاح!**', ephemeral: true });
-      }
-    } catch (err) {
-      console.error('خطأ في معالجة الزر:', err);
-      if (!interaction.replied && !interaction.deferred) {
-        await interaction.reply({ content: `⚠️ تعذر تنفيذ العملية: ${err.message || err}`, ephemeral: true }).catch(() => {});
-      }
-    }
-    return;
-  }
-
-  // معالجة أوامر السلاش
-  if (interaction.isChatInputCommand()) {
-    const command = client.commands.get(interaction.commandName);
-    if (!command || !command.executeSlash) return;
-
-    try {
-      await command.executeSlash(interaction, { client, distube, prefix: PREFIX });
-    } catch (error) {
-      console.error(`خطأ أثناء تنفيذ الأمر ${interaction.commandName}:`, error);
-      const errorResponse = {
-        content: '❌ حدث خطأ غير متوقع أثناء تنفيذ هذا الأمر!',
-        ephemeral: true,
-      };
-      if (interaction.replied || interaction.deferred) {
-        await interaction.followUp(errorResponse).catch(() => {});
-      } else {
-        await interaction.reply(errorResponse).catch(() => {});
-      }
+  try {
+    await command.executeSlash(interaction, { client, distube, prefix: PREFIX });
+  } catch (error) {
+    console.error(`خطأ أثناء تنفيذ الأمر ${interaction.commandName}:`, error);
+    const errorResponse = {
+      content: '❌ حدث خطأ غير متوقع أثناء تنفيذ هذا الأمر!',
+      ephemeral: true,
+    };
+    if (interaction.replied || interaction.deferred) {
+      await interaction.followUp(errorResponse).catch(() => {});
+    } else {
+      await interaction.reply(errorResponse).catch(() => {});
     }
   }
 });
@@ -258,7 +156,7 @@ client.on(Events.MessageCreate, async message => {
   }
 });
 
-// معالجة أخطاء العميل والاتصال لمنع التوقف
+// معالجة أخطاء العميل والاتصال
 client.on('error', error => {
   console.error('⚠️ Discord Client Error:', error);
 });
@@ -280,20 +178,5 @@ process.on('uncaughtException', error => {
   console.error('⚠️ Uncaught Exception:', error?.stack || error);
 });
 
-// معالجة إشارات الإيقاف لإغلاق الاتصال بأمان
-process.on('SIGTERM', () => {
-  console.log('Received SIGTERM, closing client...');
-  client.destroy();
-  process.exit(0);
-});
-
-process.on('SIGINT', () => {
-  console.log('Received SIGINT, closing client...');
-  client.destroy();
-  process.exit(0);
-});
-
 // تسجيل الدخول
-client.login(TOKEN).catch(error => {
-  console.error('❌ فشل تسجيل دخول البوت إلى ديسكورد:', error);
-});
+client.login(TOKEN);
