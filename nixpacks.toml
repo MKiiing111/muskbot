@@ -1,0 +1,7 @@
+# إعدادات بيئة Railway (Nixpacks)
+# تقوم بتثبيت Node 22 و محرك الصوت FFmpeg الأصلي و Python
+[phases.setup]
+nixPkgs = ["nodejs_22", "ffmpeg", "python3"]
+
+[start]
+cmd = "node index.js"

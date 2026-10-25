@@ -48,18 +48,27 @@ const client = new Client({
   ],
 });
 
-// منح صلاحيات التنفيذ لـ FFmpeg إذا كان متاحاً
-if (ffmpegStatic) {
-  try {
-    fs.chmodSync(ffmpegStatic, 0o755);
-  } catch {}
+// تحديد مسار FFmpeg المناسب: أولوية لـ FFmpeg الأصلي في النظام (مثل Railway) ثم ffmpeg-static
+let ffmpegPath = ffmpegStatic;
+try {
+  const { execSync } = require('child_process');
+  execSync('ffmpeg -version', { stdio: 'ignore' });
+  ffmpegPath = 'ffmpeg';
+  console.log('✅ تم العثور على محرك FFmpeg الأصلي للنظام وسيتم استخدامه.');
+} catch {
+  if (ffmpegStatic) {
+    try {
+      fs.chmodSync(ffmpegStatic, 0o755);
+    } catch {}
+    console.log('ℹ️ سيتم استخدام مكتبة ffmpeg-static المدمجة.');
+  }
 }
 
 // إعداد مشغل الموسيقى DisTube
 const distube = new DisTube(client, {
   emitNewSongOnly: true,
   ffmpeg: {
-    path: ffmpegStatic,
+    path: ffmpegPath,
   },
   plugins: [
     new SpotifyPlugin(),
