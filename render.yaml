@@ -1,10 +1,13 @@
 services:
   - type: web
     name: muskbot
-    runtime: docker
+    env: node
     plan: free
-    dockerfilePath: ./Dockerfile
+    buildCommand: npm install
+    startCommand: node index.js
     envVars:
+      - key: NODE_VERSION
+        value: "22"
       - key: DISCORD_TOKEN
         sync: false
       - key: PREFIX

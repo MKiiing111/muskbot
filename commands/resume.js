@@ -1,38 +1,35 @@
-﻿const { SlashCommandBuilder, MessageFlags } = require('discord.js');
+const { SlashCommandBuilder } = require('discord.js');
 
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('resume')
-    .setDescription('Ø§Ø³ØªØ¦Ù†Ø§Ù ØªØ´ØºÙŠÙ„ Ø§Ù„Ù…ÙˆØ³ÙŠÙ‚Ù‰ Ø§Ù„Ù…ØªÙˆÙ‚ÙØ© Ù…Ø¤Ù‚ØªØ§Ù‹'),
+    .setDescription('استئناف تشغيل الموسيقى المتوقفة مؤقتاً'),
   aliases: ['unpause'],
   async executeSlash(interaction, { distube }) {
     const queue = distube.getQueue(interaction.guildId);
     if (!queue) {
-      return interaction.reply({ content: 'âŒ Ù„Ø§ ØªÙˆØ¬Ø¯ Ø£ÙŠ Ù…ÙˆØ³ÙŠÙ‚Ù‰ Ù‚ÙŠØ¯ Ø§Ù„ØªØ´ØºÙŠÙ„ Ø­Ø§Ù„ÙŠØ§Ù‹!', flags: MessageFlags.Ephemeral });
+      return interaction.reply({ content: '❌ لا توجد أي موسيقى قيد التشغيل حالياً!', ephemeral: true });
     }
 
     if (!queue.paused) {
-      return interaction.reply({ content: 'âš ï¸ Ø§Ù„Ù…ÙˆØ³ÙŠÙ‚Ù‰ Ù‚ÙŠØ¯ Ø§Ù„ØªØ´ØºÙŠÙ„ Ø¨Ø§Ù„ÙØ¹Ù„ ÙˆÙ„ÙŠØ³Øª Ù…ØªÙˆÙ‚ÙØ© Ù…Ø¤Ù‚ØªØ§Ù‹!', flags: MessageFlags.Ephemeral });
+      return interaction.reply({ content: '⚠️ الموسيقى قيد التشغيل بالفعل وليست متوقفة مؤقتاً!', ephemeral: true });
     }
 
     queue.resume();
-    return interaction.reply('â–¶ï¸ **ØªÙ… Ø§Ø³ØªØ¦Ù†Ø§Ù ØªØ´ØºÙŠÙ„ Ø§Ù„Ù…ÙˆØ³ÙŠÙ‚Ù‰ Ø¨Ù†Ø¬Ø§Ø­!**');
+    return interaction.reply('▶️ **تم استئناف تشغيل الموسيقى بنجاح!**');
   },
 
   async executePrefix(message, args, { distube }) {
     const queue = distube.getQueue(message.guildId);
     if (!queue) {
-      return message.reply('âŒ Ù„Ø§ ØªÙˆØ¬Ø¯ Ø£ÙŠ Ù…ÙˆØ³ÙŠÙ‚Ù‰ Ù‚ÙŠØ¯ Ø§Ù„ØªØ´ØºÙŠÙ„ Ø­Ø§Ù„ÙŠØ§Ù‹!');
+      return message.reply('❌ لا توجد أي موسيقى قيد التشغيل حالياً!');
     }
 
     if (!queue.paused) {
-      return message.reply('âš ï¸ Ø§Ù„Ù…ÙˆØ³ÙŠÙ‚Ù‰ Ù‚ÙŠØ¯ Ø§Ù„ØªØ´ØºÙŠÙ„ Ø¨Ø§Ù„ÙØ¹Ù„ ÙˆÙ„ÙŠØ³Øª Ù…ØªÙˆÙ‚ÙØ© Ù…Ø¤Ù‚ØªØ§Ù‹!');
+      return message.reply('⚠️ الموسيقى قيد التشغيل بالفعل وليست متوقفة مؤقتاً!');
     }
 
     queue.resume();
-    return message.reply('â–¶ï¸ **ØªÙ… Ø§Ø³ØªØ¦Ù†Ø§Ù ØªØ´ØºÙŠÙ„ Ø§Ù„Ù…ÙˆØ³ÙŠÙ‚Ù‰ Ø¨Ù†Ø¬Ø§Ø­!**');
+    return message.reply('▶️ **تم استئناف تشغيل الموسيقى بنجاح!**');
   },
 };
-
-
-

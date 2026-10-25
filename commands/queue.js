@@ -1,14 +1,14 @@
-﻿const { SlashCommandBuilder, EmbedBuilder, MessageFlags } = require('discord.js');
+const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
 
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('queue')
-    .setDescription('Ø¹Ø±Ø¶ Ù‚Ø§Ø¦Ù…Ø© Ø§Ù„Ø£ØºØ§Ù†ÙŠ Ø§Ù„Ø­Ø§Ù„ÙŠØ© ÙˆÙÙŠ Ø§Ù„Ø§Ù†ØªØ¸Ø§Ø±'),
+    .setDescription('عرض قائمة الأغاني الحالية وفي الانتظار'),
   aliases: ['q'],
   async executeSlash(interaction, { distube }) {
     const queue = distube.getQueue(interaction.guildId);
     if (!queue || !queue.songs.length) {
-      return interaction.reply({ content: 'âŒ Ù‚Ø§Ø¦Ù…Ø© Ø§Ù„Ø§Ù†ØªØ¸Ø§Ø± ÙØ§Ø±ØºØ© Ø­Ø§Ù„ÙŠØ§Ù‹!', flags: MessageFlags.Ephemeral });
+      return interaction.reply({ content: '❌ قائمة الانتظار فارغة حالياً!', ephemeral: true });
     }
 
     const embed = buildQueueEmbed(queue);
@@ -18,7 +18,7 @@ module.exports = {
   async executePrefix(message, args, { distube }) {
     const queue = distube.getQueue(message.guildId);
     if (!queue || !queue.songs.length) {
-      return message.reply('âŒ Ù‚Ø§Ø¦Ù…Ø© Ø§Ù„Ø§Ù†ØªØ¸Ø§Ø± ÙØ§Ø±ØºØ© Ø­Ø§Ù„ÙŠØ§Ù‹!');
+      return message.reply('❌ قائمة الانتظار فارغة حالياً!');
     }
 
     const embed = buildQueueEmbed(queue);
@@ -30,33 +30,30 @@ function buildQueueEmbed(queue) {
   const currentSong = queue.songs[0];
   const upcomingSongs = queue.songs.slice(1, 11);
 
-  let description = `ðŸŽ¶ **Ù‚ÙŠØ¯ Ø§Ù„ØªØ´ØºÙŠÙ„ Ø§Ù„Ø¢Ù†:**\n[${currentSong.name}](${currentSong.url}) | \`${currentSong.formattedDuration}\` - Ø·Ù„Ø¨: ${currentSong.user}\n\n`;
+  let description = `🎶 **قيد التشغيل الآن:**\n[${currentSong.name}](${currentSong.url}) | \`${currentSong.formattedDuration}\` - طلب: ${currentSong.user}\n\n`;
 
   if (upcomingSongs.length > 0) {
-    description += `ðŸ“œ **Ø§Ù„Ø£ØºØ§Ù†ÙŠ Ø§Ù„Ù‚Ø§Ø¯Ù…Ø©:**\n`;
+    description += `📜 **الأغاني القادمة:**\n`;
     description += upcomingSongs
-      .map((song, index) => `**${index + 1}.** [${song.name}](${song.url}) | \`${song.formattedDuration}\` - Ø·Ù„Ø¨: ${song.user}`)
+      .map((song, index) => `**${index + 1}.** [${song.name}](${song.url}) | \`${song.formattedDuration}\` - طلب: ${song.user}`)
       .join('\n');
 
     if (queue.songs.length > 11) {
-      description += `\n\n*... ÙˆØ§Ù„Ù…Ø²ÙŠØ¯ (${queue.songs.length - 11} Ø£ØºØ§Ù†Ù Ø¥Ø¶Ø§ÙÙŠØ©)*`;
+      description += `\n\n*... والمزيد (${queue.songs.length - 11} أغانٍ إضافية)*`;
     }
   } else {
-    description += `*Ù„Ø§ ØªÙˆØ¬Ø¯ Ø£ØºØ§Ù†Ù Ù‚Ø§Ø¯Ù…Ø© ÙÙŠ Ù‚Ø§Ø¦Ù…Ø© Ø§Ù„Ø§Ù†ØªØ¸Ø§Ø±.*`;
+    description += `*لا توجد أغانٍ قادمة في قائمة الانتظار.*`;
   }
 
   return new EmbedBuilder()
-    .setTitle('ðŸ“‹ Ù‚Ø§Ø¦Ù…Ø© Ø§Ù„Ø§Ù†ØªØ¸Ø§Ø± Ø§Ù„Ø­Ø§Ù„ÙŠØ©')
+    .setTitle('📋 قائمة الانتظار الحالية')
     .setColor('#5865F2')
     .setDescription(description)
     .addFields(
-      { name: 'ðŸŽµ Ø¥Ø¬Ù…Ø§Ù„ÙŠ Ø§Ù„Ø£ØºØ§Ù†ÙŠ', value: `${queue.songs.length}`, inline: true },
-      { name: 'â±ï¸ Ø§Ù„Ù…Ø¯Ø© Ø§Ù„Ø¥Ø¬Ù…Ø§Ù„ÙŠØ©', value: `${queue.formattedDuration}`, inline: true },
-      { name: 'ðŸ”Š Ù…Ø³ØªÙˆÙ‰ Ø§Ù„ØµÙˆØª', value: `${queue.volume}%`, inline: true }
+      { name: '🎵 إجمالي الأغاني', value: `${queue.songs.length}`, inline: true },
+      { name: '⏱️ المدة الإجمالية', value: `${queue.formattedDuration}`, inline: true },
+      { name: '🔊 مستوى الصوت', value: `${queue.volume}%`, inline: true }
     )
     .setFooter({ text: 'MuskBot Music' })
     .setTimestamp();
 }
-
-
-

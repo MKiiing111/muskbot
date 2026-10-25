@@ -2,40 +2,23 @@ require('dotenv').config();
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const { execSync } = require('child_process');
 const {
   Client,
   GatewayIntentBits,
   Collection,
   ActivityType,
   Events,
-  MessageFlags,
 } = require('discord.js');
 const { DisTube } = require('distube');
 const { SpotifyPlugin } = require('@distube/spotify');
 const { SoundCloudPlugin } = require('@distube/soundcloud');
 const { YtDlpPlugin } = require('@distube/yt-dlp');
+const ffmpegStatic = require('ffmpeg-static');
 const registerDisTubeEvents = require('./events/distubeEvents');
+const { createPlayerButtons } = require('./events/distubeEvents');
 
 const TOKEN = (process.env.DISCORD_TOKEN || '').replace(/['"]/g, '').trim();
-const PREFIX = (process.env.PREFIX || '!').trim();
-
-// تحديد مسار FFmpeg: أولوية النظام (Docker/apt-get) ثم ffmpeg-static
-let ffmpegPath = 'ffmpeg'; // الافتراضي: من النظام
-try {
-  execSync('ffmpeg -version', { stdio: 'ignore' });
-  console.log('✅ FFmpeg متاح من النظام (system ffmpeg)');
-} catch {
-  try {
-    ffmpegPath = require('ffmpeg-static');
-    if (ffmpegPath) {
-      try { fs.chmodSync(ffmpegPath, 0o755); } catch {}
-      console.log('✅ FFmpeg متاح من ffmpeg-static:', ffmpegPath);
-    }
-  } catch {
-    console.error('❌ FFmpeg غير متاح! الصوت لن يعمل.');
-  }
-}
+const PREFIX = process.env.PREFIX || '!';
 
 // تشغيل خادم ويب مصغر لمنصات الاستضافة مثل Render (Web Service Health Check)
 const PORT = process.env.PORT || 3000;
@@ -44,7 +27,7 @@ const server = http.createServer((req, res) => {
   res.end('MuskBot Discord Music is online! 🎵');
 });
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`🌐 خادم الويب يعمل على 0.0.0.0:${PORT}`);
+  console.log(`🌐 خادم الويب يعمل على المنفذ: ${PORT}`);
 });
 
 if (!TOKEN || TOKEN.trim() === '' || TOKEN.includes('ضع_التوكن')) {
@@ -65,11 +48,18 @@ const client = new Client({
   ],
 });
 
+// منح صلاحيات التنفيذ لـ FFmpeg إذا كان متاحاً
+if (ffmpegStatic) {
+  try {
+    fs.chmodSync(ffmpegStatic, 0o755);
+  } catch {}
+}
+
 // إعداد مشغل الموسيقى DisTube
 const distube = new DisTube(client, {
   emitNewSongOnly: true,
   ffmpeg: {
-    path: ffmpegPath,
+    path: ffmpegStatic,
   },
   plugins: [
     new SpotifyPlugin(),
@@ -130,27 +120,110 @@ client.once(Events.ClientReady, async () => {
   }
 });
 
-// معالجة أوامر السلاش (Slash Commands Interaction)
+// معالجة التفاعلات (أوامر السلاش + أزرار التحكم)
 client.on(Events.InteractionCreate, async interaction => {
-  if (!interaction.isChatInputCommand()) return;
+  // معالجة أزرار التحكم بالموسيقى
+  if (interaction.isButton()) {
+    const customId = interaction.customId;
+    if (!customId.startsWith('btn_music_')) return;
 
-  console.log(`[CMD] /${interaction.commandName} by ${interaction.user.tag}`);
+    const memberVoice = interaction.member?.voice?.channel;
+    const botVoice = interaction.guild?.members?.me?.voice?.channel;
 
-  const command = client.commands.get(interaction.commandName);
-  if (!command || !command.executeSlash) return;
+    if (!memberVoice) {
+      return interaction.reply({
+        content: '❌ يجب أن تكون متواجداً في روم صوتي لاستخدام أزرار التحكم!',
+        ephemeral: true,
+      });
+    }
 
-  try {
-    await command.executeSlash(interaction, { client, distube, prefix: PREFIX });
-  } catch (error) {
-    console.error(`خطأ أثناء تنفيذ الأمر ${interaction.commandName}:`, error);
-    const errorResponse = {
-      content: '❌ حدث خطأ غير متوقع أثناء تنفيذ هذا الأمر!',
-      flags: MessageFlags.Ephemeral,
-    };
-    if (interaction.replied || interaction.deferred) {
-      await interaction.followUp(errorResponse).catch(() => {});
-    } else {
-      await interaction.reply(errorResponse).catch(() => {});
+    if (botVoice && botVoice.id !== memberVoice.id) {
+      return interaction.reply({
+        content: `❌ يجب أن تكون في نفس الروم الصوتي مع البوت (<#${botVoice.id}>)!`,
+        ephemeral: true,
+      });
+    }
+
+    const queue = distube.getQueue(interaction.guildId);
+    if (!queue) {
+      return interaction.reply({
+        content: '❌ لا توجد أي موسيقى قيد التشغيل حالياً!',
+        ephemeral: true,
+      });
+    }
+
+    try {
+      if (customId === 'btn_music_pause_resume') {
+        if (queue.paused) {
+          queue.resume();
+          await interaction.reply({ content: '▶️ **تم استئناف تشغيل الموسيقى!**', ephemeral: true });
+        } else {
+          queue.pause();
+          await interaction.reply({ content: '⏸️ **تم إيقاف الموسيقى مؤقتاً!**', ephemeral: true });
+        }
+        // تحديث شكل الزر في الرسالة
+        try {
+          await interaction.message.edit({ components: [createPlayerButtons(queue)] });
+        } catch {}
+      } else if (customId === 'btn_music_skip') {
+        if (queue.songs.length <= 1 && !queue.autoplay) {
+          await queue.stop();
+          await interaction.reply({ content: '⏹️ **تم تخطي الأغنية وإيقاف التشغيل** (انتهت القائمة).', ephemeral: true });
+        } else {
+          const nextSong = await queue.skip();
+          await interaction.reply({ content: `⏭️ **تم التخطي!** الأغنية التالية: **${nextSong.name}**`, ephemeral: true });
+        }
+      } else if (customId === 'btn_music_stop') {
+        await queue.stop();
+        await interaction.reply({ content: '⏹️ **تم إيقاف الموسيقى ومسح القائمة ومغادرة الروم.**', ephemeral: true });
+      } else if (customId === 'btn_music_loop') {
+        const nextMode = (queue.repeatMode + 1) % 3;
+        queue.setRepeatMode(nextMode);
+        const modeText =
+          nextMode === 2
+            ? '🔁 تكرار القائمة بالكامل'
+            : nextMode === 1
+            ? '🔂 تكرار الأغنية الحالية'
+            : '❌ إيقاف التكرار';
+
+        await interaction.reply({ content: `تم ضبط وضع التكرار إلى: **${modeText}**`, ephemeral: true });
+        try {
+          await interaction.message.edit({ components: [createPlayerButtons(queue)] });
+        } catch {}
+      } else if (customId === 'btn_music_shuffle') {
+        if (queue.songs.length <= 2) {
+          return interaction.reply({ content: '⚠️ لا توجد أغانٍ كافية في قائمة الانتظار لخلطها!', ephemeral: true });
+        }
+        queue.shuffle();
+        await interaction.reply({ content: '🔀 **تم خلط قائمة الانتظار عشوائياً بنجاح!**', ephemeral: true });
+      }
+    } catch (err) {
+      console.error('خطأ في معالجة الزر:', err);
+      if (!interaction.replied && !interaction.deferred) {
+        await interaction.reply({ content: `⚠️ تعذر تنفيذ العملية: ${err.message || err}`, ephemeral: true }).catch(() => {});
+      }
+    }
+    return;
+  }
+
+  // معالجة أوامر السلاش
+  if (interaction.isChatInputCommand()) {
+    const command = client.commands.get(interaction.commandName);
+    if (!command || !command.executeSlash) return;
+
+    try {
+      await command.executeSlash(interaction, { client, distube, prefix: PREFIX });
+    } catch (error) {
+      console.error(`خطأ أثناء تنفيذ الأمر ${interaction.commandName}:`, error);
+      const errorResponse = {
+        content: '❌ حدث خطأ غير متوقع أثناء تنفيذ هذا الأمر!',
+        ephemeral: true,
+      };
+      if (interaction.replied || interaction.deferred) {
+        await interaction.followUp(errorResponse).catch(() => {});
+      } else {
+        await interaction.reply(errorResponse).catch(() => {});
+      }
     }
   }
 });
@@ -162,8 +235,6 @@ client.on(Events.MessageCreate, async message => {
 
   const args = message.content.slice(PREFIX.length).trim().split(/ +/);
   const commandName = args.shift().toLowerCase();
-
-  console.log(`[CMD] ${PREFIX}${commandName} by ${message.author.tag}`);
 
   const actualCommandName = client.aliases.get(commandName) || commandName;
   const command = client.commands.get(actualCommandName);
@@ -178,7 +249,7 @@ client.on(Events.MessageCreate, async message => {
   }
 });
 
-// معالجة أخطاء العميل والاتصال
+// معالجة أخطاء العميل والاتصال لمنع التوقف
 client.on('error', error => {
   console.error('⚠️ Discord Client Error:', error);
 });
@@ -193,7 +264,7 @@ client.rest.on('error', error => {
 
 // منع توقف البوت عند الأخطاء غير المتوقعة
 process.on('unhandledRejection', (reason, promise) => {
-  console.error('⚠️ Unhandled Rejection:', reason);
+  console.error('⚠️ Unhandled Rejection at:', promise, 'reason:', reason);
 });
 
 process.on('uncaughtException', error => {
@@ -202,9 +273,14 @@ process.on('uncaughtException', error => {
 
 // معالجة إشارات الإيقاف لإغلاق الاتصال بأمان
 process.on('SIGTERM', () => {
-  console.log('Received SIGTERM, shutting down gracefully...');
+  console.log('Received SIGTERM, closing client...');
   client.destroy();
-  server.close();
+  process.exit(0);
+});
+
+process.on('SIGINT', () => {
+  console.log('Received SIGINT, closing client...');
+  client.destroy();
   process.exit(0);
 });
 
