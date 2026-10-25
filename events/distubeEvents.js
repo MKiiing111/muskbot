@@ -157,6 +157,34 @@ module.exports = function registerDisTubeEvents(distube) {
       queue.textChannel.send({ embeds: [embed] }).catch(console.error);
     }
   });
+
+  // التقاط ومراقبة أخطاء مشغل الصوت والروم الصوتي بدقة
+  distube.on('initQueue', queue => {
+    console.log(`[DisTube] تم بدء قائمة تشغيل في السيرفر: ${queue.id}`);
+
+    if (queue.voice?.audioPlayer) {
+      queue.voice.audioPlayer.on('error', error => {
+        console.error('❌ [AudioPlayer Error]:', error);
+        if (queue.textChannel) {
+          queue.textChannel.send(`⚠️ تنبيه: حدث خطأ في مشغل الصوت: \`${error.message || error}\``).catch(() => {});
+        }
+      });
+    }
+
+    if (queue.voice?.connection) {
+      queue.voice.connection.on('error', error => {
+        console.error('❌ [VoiceConnection Error]:', error);
+        if (queue.textChannel) {
+          queue.textChannel.send(`⚠️ تنبيه: حدث خطأ في اتصال الروم الصوتي: \`${error.message || error}\``).catch(() => {});
+        }
+      });
+    }
+  });
+
+  // تسجيل معلومات معالجة الصوت من FFmpeg
+  distube.on('ffmpegDebug', debug => {
+    console.log('[FFMPEG]:', debug);
+  });
 };
 
 module.exports.createPlayerButtons = createPlayerButtons;
