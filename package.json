@@ -1,7 +1,7 @@
 {
-  "name": "kingbot11",
+  "name": "muskbot",
   "version": "1.0.0",
-  "description": "Discord Bot",
+  "description": "Discord Music Bot",
   "main": "index.js",
   "scripts": {
     "start": "node index.js"
@@ -14,7 +14,6 @@
     "@distube/soundcloud": "^2.0.4",
     "@distube/spotify": "^2.0.2",
     "@distube/yt-dlp": "^2.0.1",
-    "@google/generative-ai": "^0.14.1",
     "discord.js": "^14.27.0",
     "distube": "^5.2.3",
     "dotenv": "^16.4.5",

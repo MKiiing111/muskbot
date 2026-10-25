@@ -1,140 +1,162 @@
-const { EmbedBuilder } = require("discord.js");
+const {
+  EmbedBuilder,
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+} = require('discord.js');
+
+// دالة مساعدة لإنشاء أزرار التحكم بالموسيقى
+function createPlayerButtons(queue) {
+  const isPaused = queue ? queue.paused : false;
+
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId('btn_music_pause_resume')
+      .setEmoji(isPaused ? '▶️' : '⏸️')
+      .setLabel(isPaused ? 'استئناف' : 'إيقاف مؤقت')
+      .setStyle(isPaused ? ButtonStyle.Success : ButtonStyle.Secondary),
+
+    new ButtonBuilder()
+      .setCustomId('btn_music_skip')
+      .setEmoji('⏭️')
+      .setLabel('تخطي')
+      .setStyle(ButtonStyle.Primary),
+
+    new ButtonBuilder()
+      .setCustomId('btn_music_stop')
+      .setEmoji('⏹️')
+      .setLabel('إيقاف')
+      .setStyle(ButtonStyle.Danger),
+
+    new ButtonBuilder()
+      .setCustomId('btn_music_loop')
+      .setEmoji('🔁')
+      .setLabel(
+        queue?.repeatMode === 2
+          ? 'قائمة 🔁'
+          : queue?.repeatMode === 1
+          ? 'أغنية 🔂'
+          : 'تكرار'
+      )
+      .setStyle(queue?.repeatMode > 0 ? ButtonStyle.Success : ButtonStyle.Secondary),
+
+    new ButtonBuilder()
+      .setCustomId('btn_music_shuffle')
+      .setEmoji('🔀')
+      .setLabel('خلط')
+      .setStyle(ButtonStyle.Secondary)
+  );
+}
 
 module.exports = function registerDisTubeEvents(distube) {
-    // عند بدء تشغيل أغنية
-    distube.on("playSong", (queue, song) => {
-        if (!queue.textChannel) return;
+  // عند بدء تشغيل أغنية
+  distube.on('playSong', (queue, song) => {
+    if (!queue.textChannel) return;
 
-        const embed = new EmbedBuilder()
-            .setTitle("🎶 قيد التشغيل الآن")
-            .setDescription(`**[${song.name}](${song.url})**`)
-            .setColor("#0099ff")
-            .setThumbnail(song.thumbnail)
-            .addFields(
-                { name: "⏱️ المدة", value: `\`${song.formattedDuration}\``, inline: true },
-                { name: "👤 طلب بواسطة", value: `${song.user}`, inline: true },
-                { name: "🔊 مستوى الصوت", value: `\`${queue.volume}%\``, inline: true }
-            )
-            .setFooter({ text: `المصدر: ${song.source || "Online"} | KingBot 👑` })
-            .setTimestamp();
+    const embed = new EmbedBuilder()
+      .setTitle('🎶 قيد التشغيل الآن')
+      .setDescription(`**[${song.name}](${song.url})**`)
+      .setColor('#5865F2')
+      .setThumbnail(song.thumbnail)
+      .addFields(
+        { name: '⏱️ المدة', value: `\`${song.formattedDuration}\``, inline: true },
+        { name: '👤 طلب بواسطة', value: `${song.user}`, inline: true },
+        { name: '🔊 مستوى الصوت', value: `\`${queue.volume}%\``, inline: true }
+      )
+      .setFooter({ text: `المصدر: ${song.source || 'Online'} | MuskBot` })
+      .setTimestamp();
 
-        queue.textChannel.send({ embeds: [embed] }).catch(console.error);
-    });
+    const row = createPlayerButtons(queue);
 
-    // عند إضافة أغنية إلى قائمة الانتظار
-    distube.on("addSong", (queue, song) => {
-        if (!queue.textChannel) return;
+    queue.textChannel.send({ embeds: [embed], components: [row] }).catch(console.error);
+  });
 
-        const embed = new EmbedBuilder()
-            .setTitle("➕ تمت الإضافة إلى قائمة الانتظار")
-            .setDescription(`**[${song.name}](${song.url})**`)
-            .setColor("#57F287")
-            .setThumbnail(song.thumbnail)
-            .addFields(
-                { name: "⏱️ المدة", value: `\`${song.formattedDuration}\``, inline: true },
-                { name: "🔢 الترتيب في القائمة", value: `#${queue.songs.length}`, inline: true },
-                { name: "👤 طلب بواسطة", value: `${song.user}`, inline: true }
-            )
-            .setFooter({ text: "KingBot Music 👑" })
-            .setTimestamp();
+  // عند إضافة أغنية إلى قائمة الانتظار
+  distube.on('addSong', (queue, song) => {
+    if (!queue.textChannel) return;
 
-        queue.textChannel.send({ embeds: [embed] }).catch(console.error);
-    });
+    const embed = new EmbedBuilder()
+      .setTitle('➕ تمت الإضافة إلى قائمة الانتظار')
+      .setDescription(`**[${song.name}](${song.url})**`)
+      .setColor('#57F287')
+      .setThumbnail(song.thumbnail)
+      .addFields(
+        { name: '⏱️ المدة', value: `\`${song.formattedDuration}\``, inline: true },
+        { name: '🔢 الترتيب في القائمة', value: `#${queue.songs.length}`, inline: true },
+        { name: '👤 طلب بواسطة', value: `${song.user}`, inline: true }
+      )
+      .setTimestamp();
 
-    // عند إضافة قائمة تشغيل كاملة (Playlist)
-    distube.on("addList", (queue, playlist) => {
-        if (!queue.textChannel) return;
+    queue.textChannel.send({ embeds: [embed] }).catch(console.error);
+  });
 
-        const embed = new EmbedBuilder()
-            .setTitle("📋 تمت إضافة قائمة التشغيل")
-            .setDescription(`**[${playlist.name}](${playlist.url})**`)
-            .setColor("#57F287")
-            .setThumbnail(playlist.thumbnail)
-            .addFields(
-                { name: "🎵 عدد الأغاني", value: `\`${playlist.songs.length}\``, inline: true },
-                { name: "⏱️ المدة الإجمالية", value: `\`${playlist.formattedDuration}\``, inline: true },
-                { name: "👤 طلب بواسطة", value: `${playlist.user}`, inline: true }
-            )
-            .setFooter({ text: "KingBot Music 👑" })
-            .setTimestamp();
+  // عند إضافة قائمة تشغيل كاملة (Playlist)
+  distube.on('addList', (queue, playlist) => {
+    if (!queue.textChannel) return;
 
-        queue.textChannel.send({ embeds: [embed] }).catch(console.error);
-    });
+    const embed = new EmbedBuilder()
+      .setTitle('📋 تمت إضافة قائمة التشغيل')
+      .setDescription(`**[${playlist.name}](${playlist.url})**`)
+      .setColor('#57F287')
+      .setThumbnail(playlist.thumbnail)
+      .addFields(
+        { name: '🎵 عدد الأغاني', value: `\`${playlist.songs.length}\``, inline: true },
+        { name: '⏱️ المدة الإجمالية', value: `\`${playlist.formattedDuration}\``, inline: true },
+        { name: '👤 طلب بواسطة', value: `${playlist.user}`, inline: true }
+      )
+      .setTimestamp();
 
-    // عند حدوث خطأ أثناء التشغيل
-    distube.on("error", (error, queue) => {
-        console.error("DisTube Error:", error);
+    queue.textChannel.send({ embeds: [embed] }).catch(console.error);
+  });
 
-        if (queue?.textChannel) {
-            const embed = new EmbedBuilder()
-                .setTitle("⚠️ حدث خطأ أثناء تشغيل الصوت")
-                .setDescription(`\`\`\`${(error.message || error).toString().slice(0, 500)}\`\`\``)
-                .setColor("#ED4245")
-                .setTimestamp();
+  // عند حدوث خطأ أثناء التشغيل
+  distube.on('error', (error, queue, song) => {
+    console.error('DisTube Error:', error);
 
-            queue.textChannel.send({ embeds: [embed] }).catch(console.error);
-        }
-    });
+    if (queue?.textChannel) {
+      const embed = new EmbedBuilder()
+        .setTitle('⚠️ حدث خطأ أثناء تشغيل الصوت')
+        .setDescription(`\`\`\`${(error.message || error).toString().slice(0, 500)}\`\`\``)
+        .setColor('#ED4245')
+        .setTimestamp();
 
-    // عند انتهاء جميع الأغاني في القائمة
-    distube.on("finish", queue => {
-        if (queue?.textChannel) {
-            const embed = new EmbedBuilder()
-                .setTitle("✅ اكتملت قائمة الانتظار")
-                .setDescription("انتهت جميع المقاطع الموجودة في القائمة.")
-                .setColor("#FEE75C");
+      queue.textChannel.send({ embeds: [embed] }).catch(console.error);
+    }
+  });
 
-            queue.textChannel.send({ embeds: [embed] }).catch(console.error);
-        }
-    });
+  // عند انتهاء جميع الأغاني في القائمة
+  distube.on('finish', queue => {
+    if (queue?.textChannel) {
+      const embed = new EmbedBuilder()
+        .setTitle('✅ اكتملت قائمة الانتظار')
+        .setDescription('انتهت جميع الأغاني الموجودة في القائمة.')
+        .setColor('#FEE75C');
 
-    // عند إخلاء الروم الصوتي من الأعضاء
-    distube.on("empty", queue => {
-        if (queue?.textChannel) {
-            const embed = new EmbedBuilder()
-                .setDescription("👋 غادر البوت الروم الصوتي لعدم وجود أعضاء مستمعين.")
-                .setColor("#95A5A6");
+      queue.textChannel.send({ embeds: [embed] }).catch(console.error);
+    }
+  });
 
-            queue.textChannel.send({ embeds: [embed] }).catch(console.error);
-        }
-    });
+  // عند إخلاء الروم الصوتي من الأعضاء
+  distube.on('empty', queue => {
+    if (queue?.textChannel) {
+      const embed = new EmbedBuilder()
+        .setDescription('👋 غادر البوت الروم الصوتي لعدم وجود أعضاء مستمعين.')
+        .setColor('#95A5A6');
 
-    // عند فصل اتصال البوت بالروم
-    distube.on("disconnect", queue => {
-        if (queue?.textChannel) {
-            const embed = new EmbedBuilder()
-                .setDescription("🔌 تم فصل اتصال البوت بالروم الصوتي.")
-                .setColor("#ED4245");
+      queue.textChannel.send({ embeds: [embed] }).catch(console.error);
+    }
+  });
 
-            queue.textChannel.send({ embeds: [embed] }).catch(console.error);
-        }
-    });
+  // عند فصل اتصال البوت بالروم
+  distube.on('disconnect', queue => {
+    if (queue?.textChannel) {
+      const embed = new EmbedBuilder()
+        .setDescription('🔌 تم فصل اتصال البوت بالروم الصوتي.')
+        .setColor('#ED4245');
 
-    // تتبع حالة الروم الصوتي
-    distube.on("initQueue", queue => {
-        console.log(`[DisTube] تم تهيئة قائمة تشغيل في السيرفر: ${queue.id}`);
-
-        if (queue.voice?.connection) {
-            queue.voice.connection.on("stateChange", (oldState, newState) => {
-                console.log(`[Voice Connection] حالة اتصال الروم الصوتي: ${oldState.status} ➔ ${newState.status}`);
-            });
-            queue.voice.connection.on("error", error => {
-                console.error("❌ [Voice Connection Error]:", error);
-            });
-        }
-
-        if (queue.voice?.audioPlayer) {
-            queue.voice.audioPlayer.on("stateChange", (oldState, newState) => {
-                console.log(`[Audio Player] حالة تدفق الصوت: ${oldState.status} ➔ ${newState.status}`);
-            });
-            queue.voice.audioPlayer.on("error", error => {
-                console.error("❌ [Audio Player Error]:", error);
-            });
-        }
-    });
-
-    // مراقبة خرج FFmpeg أثناء معالجة الصوت
-    distube.on("ffmpegDebug", debug => {
-        console.log("[FFMPEG]:", debug);
-    });
+      queue.textChannel.send({ embeds: [embed] }).catch(console.error);
+    }
+  });
 };
+
+module.exports.createPlayerButtons = createPlayerButtons;
